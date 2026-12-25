@@ -1,7 +1,5 @@
-
 import numpy as np
 import healpy as hp
-
 
 def simulate_sky(Cl_gg, Cl_vg, Cl_vv, settings, seed):
 
@@ -85,3 +83,39 @@ def simulate_sky(Cl_gg, Cl_vg, Cl_vv, settings, seed):
         "Cl_vg": Cl_vg_real,
         "Cl_vv": Cl_vv_real
     }
+
+def simulate_cls_fake(Cl_gg, Cl_vg, Cl_vv, settings, seed):
+
+    rng = np.random.default_rng(seed)
+
+    Cl_vv_real = np.zeros_like(Cl_vv)
+    Cl_vg_real = np.zeros_like(Cl_vg)
+
+    for ell in range(2, settings.lmax + 1):
+
+        n = 2 * ell + 1
+        V = Cl_vv[:, :, ell]
+        X = Cl_vg[:, :, ell]
+
+        # Realised velocity spectrum
+        v = rng.multivariate_normal(
+            np.zeros(settings.nbins), V,
+            size=n, check_valid="raise"
+        )
+        S = v.T @ v / n
+
+        # Conditional mean and covariance
+        A = np.linalg.solve(V, X)
+        R_fake = Cl_gg[:, :, ell] - X.T @ A
+
+        mu_cond = S @ A
+        Sigma_cond = np.kron(S, R_fake) / n
+
+        # Realised cross-spectrum
+        Cl_vv_real[:, :, ell] = S
+        Cl_vg_real[:, :, ell] = rng.multivariate_normal(
+            mu_cond.ravel(), Sigma_cond,
+            check_valid="raise"
+        ).reshape(settings.nbins, settings.nbins)
+
+    return Cl_vg_real, Cl_vv_real
